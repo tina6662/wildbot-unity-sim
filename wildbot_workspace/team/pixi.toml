@@ -1,0 +1,23 @@
+[workspace]
+name = "wildbot-unity-team"
+channels = ["conda-forge"]
+platforms = ["osx-arm64", "win-64"]
+
+[tasks]
+map = "python build_map.py"
+task1 = "python task1_panda.py"
+task2 = "python task2_bridge.py"
+task3 = "python task3_door.py"
+test = "python -m pytest -q -n 5 tests"
+
+[dependencies]
+python = "3.11.*"
+numpy = "*"
+scipy = "*"
+pillow = "*"
+opencv = "*"
+pytest = "*"
+pytest-xdist = "*"
+
+[activation.env]
+PYTHONUTF8 = "1"

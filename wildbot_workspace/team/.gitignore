@@ -1,0 +1,6 @@
+output/*
+!output/field_map.npz
+!output/field_map.png
+.pixi/
+__pycache__/
+.pytest_cache/

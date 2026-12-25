@@ -1,0 +1,80 @@
+<!DOCTYPE html><html lang="zh-Hant"><meta charset="utf-8"><title>WildBot 期末專案 Unity 模擬報告</title>
+<style>
+@page{size:A4;margin:18mm 17mm}
+body{font:10.5pt/1.65 "PingFang TC","Noto Sans TC",sans-serif;color:#1b1b1b}
+h1{font-size:19pt;margin:0 0 2mm}h2{font-size:14pt;margin:7mm 0 2mm;border-bottom:1px solid #999;break-after:avoid}
+h3{font-size:11.5pt;margin:4mm 0 1mm;break-after:avoid}p{margin:1.5mm 0}
+table{border-collapse:collapse;width:100%;font-size:9.5pt;margin:2mm 0;break-inside:avoid}
+td,th{border:1px solid #bbb;padding:1.2mm 2mm;text-align:left;vertical-align:top}th{background:#eee}
+figure{margin:3mm 0;break-inside:avoid}img{width:100%}figcaption{font-size:9pt;color:#444}
+.todo{background:#ffe9a8}ol{margin:1mm 0;padding-left:6mm}
+</style>
+<h1>WildBot 期末專案：Unity 模擬報告</h1>
+<p>組別／組員：<span class="todo">【請填寫】</span></p>
+<table><tr><th>任務</th><th>結果</th><th>錄影連結</th></tr>
+<tr><td>一、辨識小熊並搬運</td><td>辨識並夾起小熊，將同一隻帶回起始區</td><td class="todo">【影片連結】</td></tr>
+<tr><td>二、過橋</td><td>自主上橋、下橋並返回起始區</td><td class="todo">【影片連結】</td></tr>
+<tr><td>三、開門</td><td>自主到門前，壓下門把並推開門</td><td class="todo">【影片連結】</td></tr></table>
+
+<h2>1. 系統架構</h2>
+<p>控制程式以 Python 撰寫，透過 WebSocket 與 Unity 連線：車輪（9090）、相機（9091）、LiDAR（9092）與手臂（9093）。先啟動對應任務的程式，再按下 Play，之後全程自主執行，沒有手動控制。</p>
+<table><tr><th>感測器</th><th>用途</th></tr>
+<tr><td>2D LiDAR（180 束，每 2°）與里程計</td><td>建圖、定位、判斷門是否推開</td></tr>
+<tr><td>車載相機（640×480）</td><td>辨識小熊與門把、量測位置、確認是否夾住</td></tr></table>
+<h3>建圖與定位</h3>
+<p>事先讓車自主繞場一圈，用 LiDAR 建立 1 cm 解析度的佔據圖。執行任務時以里程計預測位姿，再用高斯牛頓法把掃描比對到地圖來修正累積誤差。LiDAR 訊息中雖附有模擬器的真實位置，但我們沒有用於控制，只在事後評估誤差。</p>
+<h3>路徑規劃與行走</h3>
+<p>在 2.5 cm 網格上以 A* 規劃，與障礙保持 0.20 m 的距離。LiDAR 掃不到的矮平台，以及底部較寬的角柱，依場景尺寸設為禁區。遙控指令的旋轉中心不在車身中線上，程式會先補償再換算成左右輪速度。</p>
+<figure><img src="paths.png"><figcaption>圖 1　三項任務的定位軌跡。綠點為起點，紅點為終點，淺藍色為起始區，灰色為橋。</figcaption></figure>
+
+<h2>2. 任務一：辨識小熊並搬運</h2>
+<h3>方法</h3>
+<p>以 HSV 顏色範圍找出小熊的紫色身體，再由像素位置、相機高度與傾角推算地面座標，並檢查色塊大小是否與距離相符，以排除誤判。</p>
+<h3>控制流程</h3>
+<ol><li>原地轉向場內搜尋，取 6 張影像的中位數作為小熊位置。</li>
+<li>前進到距離 0.42 m 處，重新量測並對準。</li>
+<li>張開並放低夾爪，慢速前進到小熊位於兩爪之間後夾緊。</li>
+<li>抬起並後退 0.25 m。小熊若仍在畫面同一位置，表示已跟著夾爪移動；否則重新嘗試，最多三次。</li>
+<li>導航回起始區，車頭朝北停好後放低夾爪。</li></ol>
+<h3>結果</h3>
+<p>從開始到完成約 51 秒，第一次夾取即成功。最後車身中心與小熊都在藍色起始區內。</p>
+<figure><img src="vision.jpg"><figcaption>圖 2　左：小熊辨識。中：夾起並後退後的車載畫面。右：門把圓球辨識。</figcaption></figure>
+
+<h2>3. 任務二：過橋</h2>
+<h3>方法</h3>
+<p>橋面高度會改變 LiDAR 的掃描平面，使地圖比對失準。因此過橋時只用里程計並維持固定航向，下橋後再恢復地圖修正。</p>
+<h3>控制流程</h3>
+<ol><li>導航到西側橋頭，對準橋面中線。</li>
+<li>以 0.30 m/s 直行過橋。若在上坡接縫處 2 秒沒有前進，就退回、重新定位，再加速嘗試。</li>
+<li>在東側下橋，重新以地圖定位。</li>
+<li>規劃橋北側的路徑，返回起始區。</li></ol>
+<h3>結果</h3>
+<p>約 38 秒完成。車身中心最後停在 (−1.585, 1.493)，距起始區中心約 7 cm。</p>
+
+<h2>4. 任務三：開門</h2>
+<h3>方法</h3>
+<p>先依場地配置導航到門前，再以相機找出金色門把：在金色區域中取最大內接圓，得到末端圓球的位置。由已知的門把高度推算距離後，讓夾爪從上方壓下。</p>
+<h3>控制流程</h3>
+<ol><li>導航到門前，記錄門板的 LiDAR 位置。</li>
+<li>辨識門把，前進到距離約 0.5 m 處再次量測並對準。</li>
+<li>將夾爪移到門把上方，靠近後往下壓。</li>
+<li>保持下壓並前進推門。</li>
+<li>LiDAR 量到門板後退超過 0.12 m 即判定開門；否則退回重試，最多三次。</li></ol>
+<h3>結果</h3>
+<p>約 40 秒完成，第一次嘗試即成功。模擬器紀錄顯示門板最後轉開 53°。</p>
+
+<h2>5. 關鍵參數與定位誤差</h2>
+<table><tr><th>參數</th><th>數值</th></tr>
+<tr><td>導航速度上限／夾取前進速度</td><td>0.35／0.08 m/s</td></tr>
+<tr><td>夾取時小熊距離／壓門把時門把距離（車體參考點前方）</td><td>0.225／0.21 m</td></tr>
+<tr><td>手臂角度（軸 1, 軸 2, 夾爪）：夾取、壓門把</td><td>(90, 150, −40)、(80, 150, 0)</td></tr></table>
+<p>下表把定位結果與模擬器真實位置比較，僅用於事後評估，單位為公分：</p>
+<table><tr><th>任務</th><th>中位數</th><th>第 90 百分位</th><th>最大</th></tr>
+<tr><td>一</td><td>0.8</td><td>1.1</td><td>2.2</td></tr><tr><td>二</td><td>0.8</td><td>5.7</td><td>7.4</td></tr><tr><td>三</td><td>1.0</td><td>2.4</td><td>3.6</td></tr></table>
+<p>任務二誤差較大，主要出現在只用里程計的過橋階段；下橋後恢復地圖修正。</p>
+<h2>6. 遇到的問題</h2>
+<table><tr><th>問題</th><th>處理方式</th></tr>
+<tr><td>建圖時遠處牆面的點太稀疏，定位偏移數公分</td><td>把落在同一平面的相鄰光束連成線段再取樣</td></tr>
+<tr><td>車輪偶爾卡在上橋接縫</td><td>偵測停滯後退回，重新對準並加速</td></tr>
+<tr><td>小熊吸附後夾爪仍會合攏，無法用夾爪角度判斷是否夾住</td><td>改用後退前後的影像比較</td></tr></table>
+</html>
