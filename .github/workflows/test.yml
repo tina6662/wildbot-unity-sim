@@ -1,0 +1,36 @@
+name: Windows 測試
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: prefix-dev/setup-pixi@v0.8.8
+        with:
+          run-install: false
+      - name: 依 README 合併進既有專案資料夾
+        shell: powershell
+        run: |
+          mkdir C:\WildBot\PhysicalAI_final_project\Assets\Scripts | Out-Null
+          "keep" | Set-Content C:\WildBot\PhysicalAI_final_project\Assets\Scripts\course.txt
+          Copy-Item -Recurse -Force Assets, wildbot_workspace C:\WildBot\PhysicalAI_final_project\
+          foreach ($f in "Scripts\course.txt", "Editor\TeamTools.cs", "Scripts\Team\TeamTruthLogger.cs") {
+            if (-not (Test-Path "C:\WildBot\PhysicalAI_final_project\Assets\$f")) { throw "缺少 $f" }
+          }
+      - name: 模擬測試
+        shell: powershell
+        working-directory: C:\WildBot\PhysicalAI_final_project\wildbot_workspace\team
+        run: pixi run --locked test
+      - name: 任務程式能啟動、等待連線，並擋下重複占用的連接埠
+        shell: powershell
+        working-directory: C:\WildBot\PhysicalAI_final_project\wildbot_workspace\team
+        run: |
+          pixi run --locked python -c "import task1_panda, task2_bridge, task3_door"
+          $out = cmd /c "pixi run --locked python task1_panda.py --wait 2 2>&1" | Out-String
+          $out
+          if ($out -notmatch "TimeoutError") { throw "啟動行為不符預期" }
+          pixi run --locked python -c "from unity_link import UnityLink; a = UnityLink(); exec('try:\n UnityLink()\nexcept OSError as e: print(\'OK\', e)\nelse: raise SystemExit(\'port not exclusive\')')"
+          if ($LASTEXITCODE) { throw "連接埠檢查失敗" }

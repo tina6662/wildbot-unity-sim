@@ -62,7 +62,9 @@ class Channel:
         self._last = None
         self._closed = False
         self._server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        self._server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        # Windows 的 SO_REUSEADDR 會讓兩個程式同時占用同一埠，要改用獨占模式才會報錯
+        exclusive = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+        self._server.setsockopt(socket.SOL_SOCKET, exclusive or socket.SO_REUSEADDR, 1)
         self._server.bind(("127.0.0.1", port))
         self._server.listen(1)
         threading.Thread(target=self._run, daemon=True).start()
@@ -127,8 +129,13 @@ class Channel:
         return self._conn is not None
 
     def wait_connected(self, timeout):
-        with self._cond:
-            return self._cond.wait_for(lambda: self._conn is not None, timeout)
+        end = time.monotonic() + timeout
+        while True:                   # 分段等待，Windows 上按 Ctrl+C 才停得下來
+            with self._cond:
+                if self._cond.wait_for(lambda: self._conn is not None, 0.3):
+                    return True
+            if time.monotonic() >= end:
+                return False
 
     def send(self, payload):
         conn = self._conn
